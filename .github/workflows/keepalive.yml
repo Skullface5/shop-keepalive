@@ -1,0 +1,49 @@
+name: shop-keepalive
+
+# Keeps the two client Supabase projects (rosa + mondial) from being
+# auto-paused by Supabase's Free-plan 7-day inactivity rule.
+# Runs on GitHub's servers daily -- no dependency on any local machine.
+
+on:
+  schedule:
+    - cron: '23 4 * * *'   # daily 04:23 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ping Supabase projects
+        env:
+          ROSA_KEY: ${{ secrets.ROSA_KEY }}
+          MONDIAL_KEY: ${{ secrets.MONDIAL_KEY }}
+        run: |
+          set -euo pipefail
+          hit () {
+            local name="$1" url="$2" key="$3" code
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+              -H "apikey: $key" -H "Authorization: Bearer $key" "$url")
+            echo "$name -> HTTP $code"
+            [ "$code" = "200" ]
+          }
+          hit ROSA    "https://dtwciuhwwanwlwpydeko.supabase.co/rest/v1/products?select=id&limit=1" "$ROSA_KEY"
+          hit MONDIAL "https://xuwumbdyfywmxuzlvvul.supabase.co/rest/v1/products?select=id&limit=1" "$MONDIAL_KEY"
+
+      # GitHub disables a scheduled workflow after 60 days with no repo
+      # activity. A daily commit here resets that clock, so the ping never
+      # silently stops.
+      - name: Heartbeat commit (prevents 60-day schedule auto-disable)
+        run: |
+          date -u +'%Y-%m-%dT%H:%M:%SZ' > HEARTBEAT.txt
+          if ! git diff --quiet -- HEARTBEAT.txt; then
+            git config user.name "keepalive-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git add HEARTBEAT.txt
+            git commit -m "keepalive $(date -u +%F)"
+            git push
+          fi
