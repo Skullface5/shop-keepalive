@@ -40,10 +40,10 @@ jobs:
       - name: Heartbeat commit (prevents 60-day schedule auto-disable)
         run: |
           date -u +'%Y-%m-%dT%H:%M:%SZ' > HEARTBEAT.txt
-          if ! git diff --quiet -- HEARTBEAT.txt; then
+          git add HEARTBEAT.txt
+          if ! git diff --cached --quiet; then
             git config user.name "keepalive-bot"
             git config user.email "actions@users.noreply.github.com"
-            git add HEARTBEAT.txt
             git commit -m "keepalive $(date -u +%F)"
             git push
           fi
